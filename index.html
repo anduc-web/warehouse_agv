@@ -1,0 +1,1986 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AGV né vật cản | Mô phỏng tránh va chạm thời gian thực</title>
+<style>
+  :root{
+    --bg:#070e18;
+    --panel:#0b1626;
+    --card:#101e32;
+    --card2:#0b1728;
+    --border:#1d3149;
+    --text:#e8eef7;
+    --muted:#8aa0bb;
+    --accent:#2dd4bf;
+    --accent2:#38bdf8;
+    --ok:#4ade80;
+    --amber:#fbbf24;
+    --danger:#f87171;
+    --map:#0a1626;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    min-height:100vh;
+    color:var(--text);
+    font-family:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+    background:
+      radial-gradient(1100px 560px at 8% -12%, #0d2236 0%, rgba(13,34,54,0) 62%),
+      radial-gradient(900px 520px at 105% -5%, #0a2131 0%, rgba(10,33,49,0) 58%),
+      var(--bg);
+    overflow:hidden;
+  }
+  .topbar{
+    height:76px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:0 24px;
+    border-bottom:1px solid rgba(29,49,73,.7);
+  }
+  .brand{display:flex;align-items:center;gap:14px;min-width:0;}
+  .mark{
+    width:44px;height:44px;border-radius:12px;
+    background:linear-gradient(145deg,#123a44,#0c2436);
+    border:1px solid #1f5a57;
+    display:grid;place-items:center;
+    box-shadow:0 0 24px rgba(45,212,191,.16);
+    flex:0 0 auto;
+  }
+  .brand .kicker{
+    font-size:9px;font-weight:700;letter-spacing:.14em;color:var(--accent);
+  }
+  .brand h1{
+    margin:2px 0 2px;font-size:19px;line-height:1.15;font-weight:700;letter-spacing:.02em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .brand p{
+    margin:0;font-size:11px;color:var(--muted);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .live{
+    display:flex;align-items:center;gap:8px;
+    padding:7px 13px;border-radius:999px;
+    background:rgba(13,42,36,.75);
+    border:1px solid #1d4d42;
+    color:var(--ok);
+    font-size:10px;font-weight:700;letter-spacing:.09em;
+    white-space:nowrap;
+  }
+  .live .dot{
+    width:7px;height:7px;border-radius:50%;background:currentColor;
+    box-shadow:0 0 0 4px rgba(74,222,128,.12);
+    animation:pulse 1.8s ease-in-out infinite;
+  }
+  .live.paused{color:var(--amber);background:rgba(43,33,10,.65);border-color:#5a4715;}
+  .live.paused .dot{animation:none;box-shadow:0 0 0 4px rgba(251,191,36,.12);}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  .app{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 392px;
+    gap:14px;
+    padding:14px 20px 16px;
+    height:calc(100vh - 76px);
+  }
+  .card{
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:14px;
+  }
+  .map-panel{
+    display:flex;flex-direction:column;min-width:0;min-height:0;
+    padding:14px 16px 12px;
+  }
+  .map-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:2px 2px 10px;}
+  .map-head .kicker{font-size:9px;font-weight:700;letter-spacing:.14em;color:var(--accent);}
+  .map-head h2{margin:3px 0 0;font-size:15px;font-weight:700;letter-spacing:.01em;}
+  .map-meta{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;}
+  .chipstat{
+    font-size:10px;color:var(--muted);
+    border:1px solid var(--border);border-radius:999px;
+    padding:3px 9px;background:var(--card2);white-space:nowrap;
+  }
+  .map-tools{display:flex;align-items:center;gap:8px;padding:0 2px 9px;flex-wrap:wrap;}
+  .seg{display:flex;background:#08111f;border:1px solid var(--border);border-radius:8px;padding:2px;gap:2px;}
+  .seg-btn{
+    border:0;background:transparent;color:var(--muted);font-family:inherit;
+    font-size:10px;font-weight:700;letter-spacing:.05em;padding:5px 10px;border-radius:6px;cursor:pointer;
+    transition:background .15s,color .15s;
+  }
+  .seg-btn:hover{color:var(--text);}
+  .seg-btn.active{background:var(--accent);color:#04211d;}
+  .map-tools .btn.mini{padding:5px 10px;font-size:10px;flex:0 0 auto;}
+  .obs-hint{font-size:10.5px;color:var(--muted);margin-left:auto;text-align:right;transition:color .15s;}
+  .obs-hint.err{color:#f87171;}
+  .stage{
+    flex:1;min-height:220px;display:flex;align-items:center;justify-content:center;overflow:hidden;
+    border-radius:12px;
+    background:radial-gradient(58% 58% at 50% 50%,rgba(45,212,191,.055),transparent 72%);
+  }
+  #map{display:block;border-radius:10px;border:1px solid var(--border);}
+  .stage.manual #map{cursor:crosshair;}
+  .note{
+    margin:10px 2px 0;font-size:11px;line-height:1.55;color:var(--muted);text-align:center;
+  }
+
+  .side{display:flex;flex-direction:column;gap:7px;overflow-y:auto;padding-right:4px;min-height:0;}
+  .side::-webkit-scrollbar{width:8px;}
+  .side::-webkit-scrollbar-thumb{background:#1b2f47;border-radius:8px;}
+  .side::-webkit-scrollbar-track{background:transparent;}
+  .panel{padding:8px 12px 9px;}
+  .panel h3{
+    margin:0 0 6px;font-size:10px;font-weight:700;letter-spacing:.1em;
+    color:var(--accent);display:flex;align-items:center;gap:7px;
+  }
+  .panel h3::before{content:"";width:3px;height:12px;border-radius:2px;background:var(--accent);}
+
+  .btn{
+    border:0;border-radius:8px;cursor:pointer;
+    font-family:inherit;font-size:11px;font-weight:700;letter-spacing:.03em;
+    padding:8px 10px;transition:filter .15s,background .15s;
+  }
+  .btn:hover{filter:brightness(1.12);}
+  .btn:active{transform:translateY(1px);}
+  .btn.pause{background:#b91c1c;color:#fff;flex:1;}
+  .btn.pause.resume{background:#15803d;}
+  .btn.ghost{background:#1a2c45;color:var(--text);flex:1;}
+  .btn.accent{background:var(--accent);color:#04211d;padding:7px 12px;}
+  .row{display:flex;gap:7px;align-items:center;}
+  .row + .row{margin-top:8px;}
+  .field-label{font-size:11px;color:var(--muted);}
+  .num{
+    width:52px;background:#08111f;color:var(--text);
+    border:1px solid var(--border);border-radius:7px;
+    font-family:inherit;font-size:12px;font-weight:600;
+    text-align:center;padding:6px 4px;outline:none;
+  }
+  .num:focus{border-color:var(--accent);}
+  .row .spacer{flex:1;}
+  .val{font-size:11px;font-weight:700;color:var(--accent);}
+
+  .speed-head{display:flex;align-items:center;justify-content:space-between;margin-top:10px;}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:6px;margin:8px 0 2px;
+    border-radius:999px;outline:none;cursor:pointer;
+    background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--p,60%),#08111f var(--p,60%),#08111f 100%);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:15px;height:15px;border-radius:50%;
+    background:#e8eef7;border:2px solid var(--accent);box-shadow:0 1px 6px rgba(0,0,0,.5);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:13px;height:13px;border-radius:50%;background:#e8eef7;border:2px solid var(--accent);
+  }
+  .speed-scale{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);margin-top:1px;}
+
+  .check{
+    display:flex;align-items:center;gap:8px;margin-top:8px;
+    font-size:11px;color:var(--text);cursor:pointer;user-select:none;
+  }
+  .check input{
+    -webkit-appearance:none;appearance:none;width:15px;height:15px;margin:0;
+    border:1px solid var(--border);border-radius:4px;background:#08111f;cursor:pointer;
+    display:grid;place-items:center;
+  }
+  .check input:checked{background:var(--accent);border-color:var(--accent);}
+  .check input:checked::after{content:"";width:8px;height:4px;border-left:2px solid #04211d;border-bottom:2px solid #04211d;transform:rotate(-45deg) translate(1px,-1px);}
+
+  .kpis{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+  .kpi{background:var(--card2);border:1px solid var(--border);border-radius:9px;padding:7px 10px 6px;}
+  .kpi .k{font-size:8px;font-weight:700;letter-spacing:.08em;color:var(--muted);}
+  .kpi .v{font-size:20px;font-weight:700;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums;}
+  .kpi .v.ok{color:var(--ok);}
+  .kpi .v.bad{color:var(--danger);}
+  .substats{margin-top:6px;font-size:10.5px;line-height:1.6;}
+  .substats .wait{color:var(--amber);}
+  .substats .tput{color:var(--muted);}
+
+  .fleet{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;}
+  .chip{
+    display:flex;align-items:center;justify-content:center;gap:4px;
+    padding:3px 2px;border-radius:6px;
+    background:var(--card2);border:1px solid var(--border);
+    color:var(--c,#8aa0bb);font-size:9px;font-weight:700;letter-spacing:.02em;
+    font-variant-numeric:tabular-nums;
+  }
+  .chip .dot{width:5px;height:5px;border-radius:50%;background:var(--c,#8aa0bb);}
+  .chip.carrying{border-color:rgba(74,222,128,.55);}
+  .chip.waiting{border-color:rgba(251,191,36,.8);color:var(--amber);}
+  .chip.hidden{display:none;}
+
+  .legend{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;}
+  .legend li{
+    display:flex;align-items:center;gap:7px;font-size:10.5px;color:var(--text);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .legend svg{flex:0 0 auto;}
+  .legend .muted{color:var(--muted);}
+
+  .log{display:flex;flex-direction:column;gap:2px;font-family:Consolas,"Cascadia Mono",monospace;font-size:10px;color:var(--muted);min-height:64px;}
+  .logrow{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .logrow.latest{color:var(--text);}
+
+  @media (max-width:1120px){
+    body{overflow:auto;}
+    .app{grid-template-columns:1fr;height:auto;padding:14px 16px 24px;}
+    .map-panel{height:min(760px,calc(100vh - 120px));}
+    .side{display:grid;grid-template-columns:1fr 1fr;gap:10px;overflow:visible;padding-right:0;}
+  }
+  @media (max-width:720px){
+    .topbar{height:auto;padding:12px 16px;align-items:flex-start;gap:10px;}
+    .brand h1{white-space:normal;font-size:16px;}
+    .brand p{white-space:normal;}
+    .app{padding:12px;}
+    .side{grid-template-columns:1fr;}
+    .map-panel{height:auto;}
+    .obs-hint{margin-left:0;text-align:left;flex-basis:100%;}
+    .legend{grid-template-columns:1fr;}
+    .stage{height:min(88vw,640px);}
+    .brand .mark{width:38px;height:38px;}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="mark" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+        <rect x="3" y="7" width="20" height="12" rx="3" fill="#38bdf8"/>
+        <rect x="1" y="8.5" width="2.6" height="9" rx="1.3" fill="#0a1524"/>
+        <rect x="22.4" y="8.5" width="2.6" height="9" rx="1.3" fill="#0a1524"/>
+        <rect x="7" y="10" width="8" height="6" rx="1.4" fill="#0b2135" opacity=".85"/>
+        <circle cx="19.5" cy="10.4" r="1.2" fill="#e0f7ff"/>
+        <circle cx="19.5" cy="15.6" r="1.2" fill="#e0f7ff"/>
+        <circle cx="6" cy="13" r="1.5" fill="#fde68a"/>
+      </svg>
+    </div>
+    <div>
+      <div class="kicker">HỆ THỐNG KHO THÔNG MINH</div>
+      <h1>TRUNG TÂM ĐIỀU PHỐI XE TỰ HÀNH</h1>
+      <p>Cooperative A* không–thời gian · né vật cản động · luật làn một chiều</p>
+    </div>
+  </div>
+  <div class="live" id="live"><span class="dot"></span><span id="liveText">TRỰC TIẾP</span></div>
+</header>
+
+<main class="app">
+  <section class="card map-panel">
+    <div class="map-head">
+      <div>
+        <div class="kicker">SƠ ĐỒ KHO HÀNG</div>
+        <h2>Mô phỏng tránh va chạm & né vật cản động</h2>
+      </div>
+      <div class="map-meta">
+        <span class="chipstat">11 × 11 ô</span>
+        <span class="chipstat">9 kệ hàng</span>
+        <span class="chipstat">44 trạm</span>
+        <span class="chipstat">Vật cản động</span>
+      </div>
+    </div>
+    <div class="map-tools">
+      <span class="field-label">Chế độ vật cản</span>
+      <div class="seg">
+        <button class="seg-btn active" id="modeAuto" type="button">TỰ ĐỘNG</button>
+        <button class="seg-btn" id="modeManual" type="button">THỦ CÔNG</button>
+      </div>
+      <button class="btn ghost mini" id="btnClearObs" type="button">XÓA VẬT CẢN</button>
+      <span class="obs-hint" id="obsHint">Vật cản xuất hiện ngẫu nhiên trên lộ trình; mỗi xe tự tìm đường ngắn nhất vòng qua.</span>
+    </div>
+    <div class="stage" id="stage"><canvas id="map"></canvas></div>
+    <p class="note">
+      Vật cản hiện ra đột ngột giữa làn đang chạy: xe phát hiện ô bị chặn, hủy lộ trình cũ và chạy lại A*
+      không–thời gian để chọn đường ngắn nhất còn trống, đồng thời vẫn nhường nhau qua bảng đặt chỗ dùng chung.
+    </p>
+  </section>
+
+  <aside class="side">
+    <section class="card panel">
+      <h3>BẢNG ĐIỀU KHIỂN</h3>
+      <div class="row">
+        <button class="btn pause" id="btnRun">TẠM DỪNG</button>
+        <button class="btn ghost" id="btnReset">ĐẶT LẠI</button>
+      </div>
+      <div class="row" style="margin-top:9px;">
+        <span class="field-label">Số xe AGV</span>
+        <input class="num" id="count" type="number" min="1" max="16" value="8">
+        <button class="btn accent" id="btnApply">ÁP DỤNG</button>
+      </div>
+      <div class="speed-head">
+        <span class="field-label">Tốc độ mô phỏng</span>
+        <span class="val" id="speedVal">110 ms/nhịp</span>
+      </div>
+      <input type="range" id="speed" min="0" max="100" step="1" value="65" style="--p:65%" autocomplete="off">
+      <div class="speed-scale"><span>Chậm</span><span>Nhanh</span></div>
+      <label class="check"><input type="checkbox" id="paths" checked> Hiển thị lộ trình dự kiến</label>
+    </section>
+
+    <section class="card panel">
+      <h3>CHỈ SỐ THỜI GIAN THỰC</h3>
+      <div class="kpis">
+        <div class="kpi"><div class="k">NHỊP MÔ PHỎNG</div><div class="v" id="kTick">0</div></div>
+        <div class="kpi"><div class="k">ĐƠN ĐÃ GIAO</div><div class="v" id="kDeliver">0</div></div>
+        <div class="kpi"><div class="k">KHUNG HÌNH / GIÂY</div><div class="v" id="kFps">60</div></div>
+        <div class="kpi"><div class="k">VA CHẠM</div><div class="v ok" id="kCollision">0</div></div>
+      </div>
+      <div class="substats">
+        <div class="wait" id="kWait">Đang nhường đường: 0</div>
+        <div class="tput" id="kTput">Công suất: 0.0 đơn/phút</div>
+      </div>
+    </section>
+
+    <section class="card panel">
+      <h3>ĐỘI XE</h3>
+      <div class="fleet" id="fleet"></div>
+    </section>
+
+    <section class="card panel">
+      <h3>CHÚ GIẢI</h3>
+      <ul class="legend">
+        <li>
+          <svg width="24" height="18" viewBox="0 0 24 18">
+            <rect x="3" y="6" width="18" height="9" rx="2.6" fill="#38bdf8"/>
+            <rect x="2" y="4.6" width="20" height="2.8" rx="1.4" fill="#0b1726"/>
+            <rect x="2" y="13.2" width="20" height="2.8" rx="1.4" fill="#0b1726"/>
+            <rect x="8" y="8" width="8" height="5" rx="1.4" fill="#7fd4fb" opacity=".75"/>
+            <circle cx="6.8" cy="10.5" r="1.4" fill="#fde68a"/>
+            <circle cx="20" cy="8.5" r=".9" fill="#e0f7ff"/>
+            <circle cx="20" cy="12.5" r=".9" fill="#e0f7ff"/>
+          </svg>
+          Xe tự hành AGV
+        </li>
+        <li>
+          <svg width="20" height="20" viewBox="0 0 20 20">
+            <rect x="1.5" y="1.5" width="17" height="17" rx="5" fill="#2b220e" stroke="#f59e0b" stroke-width="1.4"/>
+            <rect x="7" y="7" width="6" height="6" fill="#fbbf24" stroke="#b45309"/>
+            <path d="M10 7v6M7 10h6" stroke="#b45309"/>
+          </svg>
+          Trạm nhận hàng
+        </li>
+        <li>
+          <svg width="20" height="20" viewBox="0 0 20 20">
+            <circle cx="10" cy="10" r="8.3" fill="#0c2921" stroke="#34d399" stroke-width="1.4"/>
+            <path d="M7.2 8.4 10 11.4l2.8-3M7 12.6h6" stroke="#34d399" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Trạm giao hàng
+        </li>
+        <li>
+          <svg width="20" height="20" viewBox="0 0 20 20">
+            <rect x="1.6" y="1.6" width="16.8" height="16.8" rx="4" fill="#14253a" stroke="#223a57"/>
+            <path d="M4.5 7.2h11M4.5 10h11M4.5 12.8h11" stroke="#1f3550" stroke-width="1.6"/>
+          </svg>
+          Kệ hàng (ô chặn)
+        </li>
+        <li>
+          <svg width="20" height="20" viewBox="0 0 20 20">
+            <circle cx="10" cy="10" r="8" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="3 3"/>
+          </svg>
+          <span class="muted">Xe nhường đường</span>
+        </li>
+        <li>
+          <svg width="20" height="20" viewBox="0 0 20 20">
+            <rect x="1.6" y="1.6" width="16.8" height="16.8" rx="4" fill="#2a1114" stroke="#f97316" stroke-width="1.3"/>
+            <path d="M10 5.1 14.9 13.8H5.1z" fill="#fbbf24"/>
+            <path d="M10 8.1v3M10 12.5v.2" stroke="#4a2505" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          Vật cản
+        </li>
+      </ul>
+    </section>
+
+    <section class="card panel">
+      <h3>NHẬT KÝ ĐIỀU PHỐI</h3>
+      <div class="log" id="log"></div>
+    </section>
+  </aside>
+</main>
+
+<script>
+"use strict";
+
+/* ============================================================
+   CẤU HÌNH BẢN ĐỒ (port từ UET_Warehouse_System/config/settings.py)
+   ============================================================ */
+const GRID_N = 11;
+const SKIP_COLS = new Set([2, 5, 8]);
+const SKIP_ROWS = new Set([2, 5, 8]);
+
+const PICKUP_NODES = [[0, 0], [3, 0], [6, 0], [9, 0], [1, 10], [4, 10], [7, 10], [10, 10]];
+
+const CONFIG_DELIVERY_LOCATIONS = {
+  1: [[2, 1], [8, 4], [2, 7]],
+  2: [[1, 2], [9, 5], [1, 8]],
+  3: [[3, 2], [7, 5], [3, 8]],
+  4: [[2, 3], [8, 6], [2, 9]],
+  5: [[5, 1], [5, 4], [5, 7]],
+  6: [[4, 2], [6, 5], [4, 8]],
+  7: [[6, 2], [4, 5], [6, 8]],
+  8: [[5, 3], [5, 6], [5, 9]],
+  9: [[8, 1], [2, 4], [8, 7]],
+  10: [[7, 2], [3, 5], [7, 8]],
+  11: [[9, 2], [1, 5], [9, 8]],
+  12: [[8, 3], [2, 6], [8, 9]],
+};
+const DELIVERY_NODES = Object.values(CONFIG_DELIVERY_LOCATIONS).flat();
+const STATION_KEYS = new Set(
+  PICKUP_NODES.concat(DELIVERY_NODES).map(([x, y]) => x + "," + y)
+);
+
+const DIR = { N: [0, 1], E: [1, 0], S: [0, -1], W: [-1, 0] };
+const LEFT = { N: "W", W: "S", S: "E", E: "N" };
+const RIGHT = { N: "E", E: "S", S: "W", W: "N" };
+const SCREEN_ANGLE = { E: 0, S: 90, W: 180, N: -90 };
+
+const DEFAULT_AGVS = 8;
+const MAX_AGVS = 16;
+const PICK_TICKS = 6;
+const DROP_TICKS = 6;
+const MAX_STUCK = 60;
+
+const PALETTE = [
+  "#38bdf8", "#f472b6", "#a3e635", "#fbbf24", "#c084fc", "#fb7185",
+  "#34d399", "#fb923c", "#60a5fa", "#e879f9", "#4ade80", "#facc15",
+  "#f87171", "#2dd4bf", "#a78bfa", "#fda4af",
+];
+
+function keyFor(x, y, t) { return x + "," + y + "," + t; }
+
+/* ============================================================
+   HÀNG ĐỢI ƯU TIÊN NHỎ NHẤT (thay heapq của Python)
+   ============================================================ */
+class MinHeap {
+  constructor() { this.a = []; }
+  get size() { return this.a.length; }
+  less(x, y) {
+    if (x.f !== y.f) return x.f < y.f;
+    if (x.g !== y.g) return x.g < y.g;
+    return x.c < y.c;
+  }
+  push(item) {
+    const a = this.a;
+    a.push(item);
+    let i = a.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (!this.less(a[i], a[p])) break;
+      [a[i], a[p]] = [a[p], a[i]];
+      i = p;
+    }
+  }
+  pop() {
+    const a = this.a;
+    const top = a[0];
+    const last = a.pop();
+    if (a.length) {
+      a[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1;
+        let s = i;
+        if (l < a.length && this.less(a[l], a[s])) s = l;
+        if (r < a.length && this.less(a[r], a[s])) s = r;
+        if (s === i) break;
+        [a[i], a[s]] = [a[s], a[i]];
+        i = s;
+      }
+    }
+    return top;
+  }
+}
+
+/* ============================================================
+   LUẬT GIAO THÔNG MỘT CHIỀU (port algorithms/traffic.py)
+   ============================================================ */
+class TrafficManager {
+  constructor(gridN) {
+    this.gridN = gridN;
+    this.colsDown = new Set([0, 3, 6, 9]);
+    this.colsUp = new Set([1, 4, 7, 10]);
+    this.rowsRight = new Set([0, 3, 6, 9]);
+    this.rowsLeft = new Set([1, 4, 7, 10]);
+  }
+  isValidMove(cx, cy, nx, ny) {
+    if (!(nx >= 0 && nx < this.gridN && ny >= 0 && ny < this.gridN)) return false;
+    const dx = nx - cx, dy = ny - cy;
+    let dir = null;
+    if (dx === 0 && dy === 1) dir = "N";
+    else if (dx === 1 && dy === 0) dir = "E";
+    else if (dx === 0 && dy === -1) dir = "S";
+    else if (dx === -1 && dy === 0) dir = "W";
+    if (!dir) return false;
+    if ((dir === "N" || dir === "S") && SKIP_COLS.has(cx)) return false;
+    if ((dir === "E" || dir === "W") && SKIP_ROWS.has(cy)) return false;
+    if (dir === "N") return this.colsUp.has(cx);
+    if (dir === "S") return this.colsDown.has(cx);
+    if (dir === "E") return this.rowsRight.has(cy);
+    return this.rowsLeft.has(cy);
+  }
+  neighbors(cx, cy) {
+    const out = [];
+    for (const d of ["N", "E", "S", "W"]) {
+      const [dx, dy] = DIR[d];
+      if (this.isValidMove(cx, cy, cx + dx, cy + dy)) out.push([cx + dx, cy + dy]);
+    }
+    return out;
+  }
+}
+
+/* ============================================================
+   COOPERATIVE A* (port algorithms/coop_astar.py)
+   ============================================================ */
+class CooperativePlanner {
+  constructor(gridN, traffic) {
+    this.gridN = gridN;
+    this.traffic = traffic;
+    this.obstacles = null;           // Map "x,y" -> vật cản đang chặn (do Fleet gắn vào)
+    this.avoid = null;               // { x, y, until }: ô đang bị xe khác chiếm, nên vòng qua
+    this.reservations = new Map();   // "x,y,t" -> tên xe
+    this.bfs = new Map();            // "sx,sy|tx,ty" -> khoảng cách
+    this.nodes = [];
+    for (let x = 0; x < gridN; x++) for (let y = 0; y < gridN; y++) this.nodes.push([x, y]);
+    for (const [sx, sy] of this.nodes) this.bfsFrom(sx, sy);
+    for (const [sx, sy] of this.nodes) {
+      for (const [tx, ty] of this.nodes) {
+        const k = sx + "," + sy + "|" + tx + "," + ty;
+        if (!this.bfs.has(k)) this.bfs.set(k, 9999);
+      }
+    }
+  }
+  bfsFrom(sx, sy) {
+    const queue = [[sx, sy, 0]];
+    let head = 0;
+    const seen = new Set([sx + "," + sy]);
+    while (head < queue.length) {
+      const [cx, cy, dist] = queue[head++];
+      this.bfs.set(sx + "," + sy + "|" + cx + "," + cy, dist);
+      for (const [nx, ny] of this.traffic.neighbors(cx, cy)) {
+        const k = nx + "," + ny;
+        if (!seen.has(k)) {
+          seen.add(k);
+          queue.push([nx, ny, dist + 1]);
+        }
+      }
+    }
+  }
+  heuristic(sx, sy, tx, ty) {
+    const v = this.bfs.get(sx + "," + sy + "|" + tx + "," + ty);
+    return v === undefined ? Math.abs(sx - tx) + Math.abs(sy - ty) : v;
+  }
+  isFree(x, y, t, name) {
+    const owner = this.reservations.get(keyFor(x, y, t));
+    return owner === undefined || owner === name;
+  }
+  blocked(x, y) {
+    return !!this.obstacles && this.obstacles.has(x + "," + y);
+  }
+  reachable(sx, sy, tx, ty) {
+    // BFS ngược trên luật một chiều (bỏ qua thời gian) để loại sớm đích bị vật cản cắt rời
+    if (sx === tx && sy === ty) return true;
+    const seen = new Set([tx + "," + ty]);
+    const queue = [[tx, ty]];
+    for (let head = 0; head < queue.length; head++) {
+      const [cx, cy] = queue[head];
+      for (const d of ["N", "E", "S", "W"]) {
+        const [dx, dy] = DIR[d];
+        const px = cx - dx, py = cy - dy;
+        if (px < 0 || py < 0 || px >= this.gridN || py >= this.gridN) continue;
+        const k = px + "," + py;
+        if (seen.has(k) || this.blocked(px, py)) continue;
+        if (!this.traffic.isValidMove(px, py, cx, cy)) continue;
+        if (px === sx && py === sy) return true;
+        seen.add(k);
+        queue.push([px, py]);
+      }
+    }
+    return false;
+  }
+  clearReservation(name, keepTime, keepPos) {
+    const doomed = [];
+    for (const [k, owner] of this.reservations) {
+      if (owner !== name) continue;
+      if (keepTime !== undefined && keepPos !== undefined) {
+        const [x, y, t] = k.split(",").map(Number);
+        if (x === keepPos[0] && y === keepPos[1] && t >= keepTime) continue;
+      }
+      doomed.push(k);
+    }
+    for (const k of doomed) this.reservations.delete(k);
+  }
+  clearOld(currentTime) {
+    const doomed = [];
+    for (const k of this.reservations.keys()) {
+      const t = Number(k.slice(k.lastIndexOf(",") + 1));
+      if (t < currentTime) doomed.push(k);
+    }
+    for (const k of doomed) this.reservations.delete(k);
+  }
+  reservePath(name, states, startPos) {
+    if (startPos) {
+      this.reservations.set(keyFor(startPos[0], startPos[1], startPos[3]), name);
+    }
+    for (const [x, y, , t] of states) this.reservations.set(keyFor(x, y, t), name);
+    if (states.length) {
+      const last = states[states.length - 1];
+      for (let i = 1; i <= 2; i++) this.reservations.set(keyFor(last[0], last[1], last[3] + i), name);
+    }
+  }
+  findPathSpaceTime(startPose, target, now, name, maxDepth) {
+    maxDepth = maxDepth || 170;
+    const MAX_EXPAND = 6000;
+    const [sx, sy, sh] = startPose;
+    if (this.heuristic(sx, sy, target[0], target[1]) >= 9999) return [null, null];
+    if (this.blocked(target[0], target[1])) return [null, null];
+    if (!this.reachable(sx, sy, target[0], target[1])) return [null, null];
+
+    let counter = 0;
+    let expanded = 0;
+    const heap = new MinHeap();
+    heap.push({ f: 0, g: 0, c: 0, x: sx, y: sy, h: sh, t: now, path: [], states: [] });
+    const visited = new Map();
+
+    while (heap.size) {
+      const cur = heap.pop();
+      if (cur.g > maxDepth) continue;
+      if (++expanded > MAX_EXPAND) return [null, null];
+
+      if (cur.x === target[0] && cur.y === target[1]) {
+        let free = true;
+        for (let i = 1; i <= 4; i++) {
+          if (!this.isFree(cur.x, cur.y, cur.t + i, name)) { free = false; break; }
+        }
+        if (free) return [cur.path, cur.states];
+      }
+
+      const vk = cur.x + "," + cur.y + "," + cur.h + "," + cur.t;
+      const seenG = visited.get(vk);
+      if (seenG !== undefined && seenG <= cur.g) continue;
+      visited.set(vk, cur.g);
+
+      const [dx, dy] = DIR[cur.h];
+      const nx = cur.x + dx, ny = cur.y + dy;
+      const av = this.avoid;
+      if (this.traffic.isValidMove(cur.x, cur.y, nx, ny)
+          && !this.blocked(nx, ny)
+          && !(av && nx === av.x && ny === av.y && cur.t + 1 < av.until)
+          && this.isFree(nx, ny, cur.t + 1, name)) {
+        const ng = cur.g + 1;
+        heap.push({
+          f: ng + this.heuristic(nx, ny, target[0], target[1]),
+          g: ng, c: ++counter, x: nx, y: ny, h: cur.h, t: cur.t + 1,
+          path: cur.path.concat("F"),
+          states: cur.states.concat([[nx, ny, cur.h, cur.t + 1]]),
+        });
+      }
+
+      for (const [cmd, nh] of [["L", LEFT[cur.h]], ["R", RIGHT[cur.h]]]) {
+        if (this.isFree(cur.x, cur.y, cur.t + 1, name)) {
+          const ng = cur.g + 1;
+          heap.push({
+            f: ng + this.heuristic(cur.x, cur.y, target[0], target[1]),
+            g: ng, c: ++counter, x: cur.x, y: cur.y, h: nh, t: cur.t + 1,
+            path: cur.path.concat(cmd),
+            states: cur.states.concat([[cur.x, cur.y, nh, cur.t + 1]]),
+          });
+        }
+      }
+
+      if (this.isFree(cur.x, cur.y, cur.t + 1, name)) {
+        const ng = cur.g + 1;
+        heap.push({
+          f: ng + this.heuristic(cur.x, cur.y, target[0], target[1]) + 0.5,
+          g: ng, c: ++counter, x: cur.x, y: cur.y, h: cur.h, t: cur.t + 1,
+          path: cur.path.concat("WAIT"),
+          states: cur.states.concat([[cur.x, cur.y, cur.h, cur.t + 1]]),
+        });
+      }
+    }
+    return [null, null];
+  }
+}
+
+/* ============================================================
+   PSO CHỌN TRẠM NHẬN HÀNG (port algorithms/pso_allocator.py)
+   ============================================================ */
+class PSOAllocator {
+  constructor(startPose, robots, planner, callerName) {
+    this.robots = robots;
+    this.planner = planner;
+    this.start = startPose;
+    this.caller = callerName;
+    this.options = PICKUP_NODES;
+    this.logicalIds = Object.keys(CONFIG_DELIVERY_LOCATIONS).map(Number);
+    this.scenarios = this.options.map((p) => ({
+      pickup: p,
+      logicalId: this.logicalIds[Math.floor(Math.random() * this.logicalIds.length)],
+    }));
+    this.iterations = 4;
+    this.w = 0.5; this.c1 = 1.5; this.c2 = 1.5;
+    this.minVal = 0;
+    this.maxVal = this.options.length - 0.01;
+    this.particles = [];
+    for (let i = 0; i < 10; i++) {
+      const pos = this.minVal + Math.random() * (this.maxVal - this.minVal);
+      this.particles.push({ pos, vel: Math.random() * 2 - 1, bestPos: pos, bestCost: Infinity });
+    }
+    this.gBestPos = this.particles[0].pos;
+    this.gBestCost = Infinity;
+    this.cache = new Map();
+  }
+  fitness(floatIndex) {
+    const idx = Math.max(0, Math.min(Math.floor(floatIndex), this.options.length - 1));
+    if (this.cache.has(idx)) return this.cache.get(idx);
+    const scenario = this.scenarios[idx];
+    const pickup = scenario.pickup;
+
+    let penalty = 0;
+    for (const r of this.robots) {
+      if (r.name === this.caller) continue;
+      if (r.x === pickup[0] && r.y === pickup[1]) { penalty = 99999; break; }
+      if (r.targetNode && r.targetNode[0] === pickup[0] && r.targetNode[1] === pickup[1]
+          && (r.state === "TO_PICKUP" || r.state === "PICKING")) {
+        penalty = 99999; break;
+      }
+    }
+
+    const path1 = this.planner.heuristic(this.start[0], this.start[1], pickup[0], pickup[1]);
+    let path2 = Infinity;
+    for (const pos of CONFIG_DELIVERY_LOCATIONS[scenario.logicalId]) {
+      const d = this.planner.heuristic(pickup[0], pickup[1], pos[0], pos[1]);
+      if (d < path2) path2 = d;
+    }
+    const cost = path1 + path2 + penalty;
+    this.cache.set(idx, cost);
+    return cost;
+  }
+  run() {
+    for (let it = 0; it < this.iterations; it++) {
+      for (const p of this.particles) {
+        const cost = this.fitness(p.pos);
+        if (cost < p.bestCost) { p.bestCost = cost; p.bestPos = p.pos; }
+        if (cost < this.gBestCost) { this.gBestCost = cost; this.gBestPos = p.pos; }
+      }
+      for (const p of this.particles) {
+        const r1 = Math.random(), r2 = Math.random();
+        p.vel = this.w * p.vel + this.c1 * r1 * (p.bestPos - p.pos) + this.c2 * r2 * (this.gBestPos - p.pos);
+        p.pos += p.vel;
+        p.pos = Math.max(this.minVal, Math.min(this.maxVal, p.pos));
+      }
+    }
+    const best = Math.max(0, Math.min(Math.floor(this.gBestPos), this.options.length - 1));
+    return [this.scenarios[best].pickup, this.scenarios[best].logicalId];
+  }
+}
+
+/* ============================================================
+   XE TỰ HÀNH AGV
+   ============================================================ */
+class AGV {
+  constructor(idx, name, color, x, y, heading) {
+    this.idx = idx;
+    this.name = name;
+    this.color = color;
+    this.x = x; this.y = y;
+    this.heading = heading;
+    this.animX = x; this.animY = y;
+    this.angle = SCREEN_ANGLE[heading];
+    this.state = "IDLE";
+    this.targetNode = null;
+    this.logicalId = null;
+    this.currentPickup = null;
+    this.pathQueue = [];
+    this.waitTimer = 0;
+    this.carrying = false;
+    this.delivered = 0;
+    this.stuck = 0;
+    this.lastPosition = [x, y];
+    this.waiting = false;
+    this.planFails = 0;
+  }
+}
+
+/* ============================================================
+   ĐIỀU PHỐI ĐỘI XE (rút gọn từ FleetManager)
+   ============================================================ */
+class Fleet {
+  constructor(count) {
+    this.traffic = new TrafficManager(GRID_N);
+    this.planner = new CooperativePlanner(GRID_N, this.traffic);
+    this.obstacles = new Map();      // "x,y" -> { auto, born, expire }
+    this.planner.obstacles = this.obstacles;
+    this.autoMode = true;
+    this.nextSpawnTick = 12;
+    this.replans = 0;
+    this.obstacleHits = 0;
+    this.robots = [];
+    this.tick = 0;
+    this.totalDelivered = 0;
+    this.collisions = 0;
+    this.events = [];
+    this.spawn(count === undefined ? DEFAULT_AGVS : count);
+  }
+  spawn(count) {
+    this.robots = [];
+    this.tick = 0;
+    this.totalDelivered = 0;
+    this.collisions = 0;
+    this.events = [];
+    this.obstacles.clear();
+    this.replans = 0;
+    this.obstacleHits = 0;
+    this.nextSpawnTick = 12;
+    this.planner.reservations.clear();
+
+    const cells = [];
+    for (let x = 0; x < GRID_N; x++) {
+      for (let y = 0; y < GRID_N; y++) {
+        if (!(SKIP_COLS.has(x) && SKIP_ROWS.has(y))) cells.push([x, y]);
+      }
+    }
+    for (let i = cells.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [cells[i], cells[j]] = [cells[j], cells[i]];
+    }
+
+    const n = Math.min(count, cells.length);
+    for (let i = 0; i < n; i++) {
+      const [x, y] = cells[i];
+      const heading = this.defaultHeading(x, y);
+      this.robots.push(new AGV(i, "AGV-" + String(i + 1).padStart(2, "0"),
+        PALETTE[i % PALETTE.length], x, y, heading));
+    }
+  }
+  defaultHeading(x, y) {
+    if (this.traffic.colsUp.has(x)) return "N";
+    if (this.traffic.colsDown.has(x)) return "S";
+    if (this.traffic.rowsRight.has(y)) return "E";
+    if (this.traffic.rowsLeft.has(y)) return "W";
+    return "N";
+  }
+  log(text) {
+    this.events.unshift(text);
+    if (this.events.length > 14) this.events.pop();
+  }
+
+  /* ---------- vật cản động ---------- */
+  hasObstacle(x, y) {
+    return this.obstacles.has(x + "," + y);
+  }
+
+  canPlaceObstacle(x, y) {
+    if (x < 0 || y < 0 || x >= GRID_N || y >= GRID_N) return false;
+    if (SKIP_COLS.has(x) && SKIP_ROWS.has(y)) return false;   // ô kệ hàng
+    const k = x + "," + y;
+    if (this.obstacles.has(k) || STATION_KEYS.has(k)) return false;
+    return !this.robots.some((r) => r.x === x && r.y === y);
+  }
+
+  addObstacle(x, y, auto) {
+    if (!this.canPlaceObstacle(x, y)) return false;
+    this.obstacles.set(x + "," + y, {
+      auto: !!auto,
+      born: performance.now(),
+      expire: auto ? this.tick + 80 + Math.floor(Math.random() * 70) : Infinity,
+    });
+    this.log("t=" + this.tick + "  Vật cản xuất hiện tại (" + x + ", " + y + ")");
+    this.invalidatePlansAt(x, y);
+    return true;
+  }
+
+  removeObstacle(x, y) {
+    if (!this.obstacles.delete(x + "," + y)) return false;
+    this.log("t=" + this.tick + "  Vật cản tại (" + x + ", " + y + ") đã được gỡ");
+    return true;
+  }
+
+  toggleObstacle(x, y) {
+    if (this.obstacles.has(x + "," + y)) { this.removeObstacle(x, y); return "removed"; }
+    return this.addObstacle(x, y, false) ? "placed" : "invalid";
+  }
+
+  clearObstacles() {
+    if (!this.obstacles.size) return;
+    this.obstacles.clear();
+    this.log("t=" + this.tick + "  Đã xóa toàn bộ vật cản");
+  }
+
+  planCells(r, limit) {
+    let x = r.x, y = r.y, h = r.heading;
+    const out = [];
+    for (const cmd of r.pathQueue) {
+      if (out.length >= limit) break;
+      if (cmd === "F") {
+        const [dx, dy] = DIR[h];
+        x += dx; y += dy;
+        out.push([x, y]);
+      } else if (cmd === "L") h = LEFT[h];
+      else if (cmd === "R") h = RIGHT[h];
+    }
+    return out;
+  }
+
+  planCrosses(r, ox, oy) {
+    let x = r.x, y = r.y, h = r.heading;
+    for (const cmd of r.pathQueue) {
+      if (cmd === "F") {
+        const [dx, dy] = DIR[h];
+        x += dx; y += dy;
+        if (x === ox && y === oy) return true;
+      } else if (cmd === "L") h = LEFT[h];
+      else if (cmd === "R") h = RIGHT[h];
+    }
+    return false;
+  }
+
+  invalidatePlansAt(ox, oy) {
+    for (const r of this.robots) {
+      if (!r.pathQueue.length || !this.planCrosses(r, ox, oy)) continue;
+      r.pathQueue = [];
+      this.planner.clearReservation(r.name, this.tick, [r.x, r.y]);
+      this.replans++;
+      this.log("t=" + this.tick + "  " + r.name + " gặp vật cản tại (" + ox + ", " + oy + ") → tìm đường mới");
+    }
+  }
+
+  spawnAutoObstacle() {
+    const order = this.robots.slice().sort(() => Math.random() - 0.5);
+    for (const r of order) {
+      const cells = this.planCells(r, 4);
+      if (cells.length < 3) continue;
+      const idx = 1 + Math.floor(Math.random() * Math.min(3, cells.length - 1));
+      const [x, y] = cells[idx];
+      if (this.canPlaceObstacle(x, y)) return this.addObstacle(x, y, true);
+    }
+    for (let i = 0; i < 60; i++) {
+      const x = Math.floor(Math.random() * GRID_N);
+      const y = Math.floor(Math.random() * GRID_N);
+      if (this.canPlaceObstacle(x, y)) return this.addObstacle(x, y, true);
+    }
+    return false;
+  }
+
+  updateObstacles(t) {
+    if (this.autoMode && t >= this.nextSpawnTick) {
+      this.nextSpawnTick = t + 18 + Math.floor(Math.random() * 24);
+      let autoCount = 0;
+      for (const o of this.obstacles.values()) if (o.auto) autoCount++;
+      if (autoCount < 5 && this.obstacles.size < 9) this.spawnAutoObstacle();
+    }
+    for (const [k, o] of [...this.obstacles]) {
+      if (o.expire !== Infinity && t >= o.expire) this.obstacles.delete(k);
+    }
+  }
+
+  tickUpdate() {
+    this.tick++;
+    const t = this.tick;
+    this.planner.clearOld(t - 2);
+    this.updateObstacles(t);
+
+    for (const r of this.robots) {
+      this.planner.reservations.set(keyFor(r.x, r.y, t), r.name);
+      this.planner.reservations.set(keyFor(r.x, r.y, t + 1), r.name);
+    }
+
+    const order = this.robots.slice().sort((a, b) => {
+      const pa = a.state === "TO_DROP" ? 0 : 1;
+      const pb = b.state === "TO_DROP" ? 0 : 1;
+      return pa - pb || a.idx - b.idx;
+    });
+    for (const r of order) this.step(r, t);
+
+    this.checkCollisions();
+  }
+
+  step(r, t) {
+    r.waiting = false;
+
+    if (r.lastPosition[0] === r.x && r.lastPosition[1] === r.y) {
+      r.stuck++;
+    } else {
+      r.stuck = 0;
+      r.lastPosition = [r.x, r.y];
+    }
+
+    if (r.waitTimer > 0) {
+      for (let k = 0; k < r.waitTimer + 2; k++) {
+        this.planner.reservations.set(keyFor(r.x, r.y, t + k), r.name);
+      }
+      r.waitTimer--;
+      return;
+    }
+
+    if (r.stuck >= MAX_STUCK && r.pathQueue.length) {
+      r.pathQueue = [];
+      this.planner.clearReservation(r.name, t, [r.x, r.y]);
+      r.stuck = 0;   // mở lại chu kỳ kẹt để lộ trình mới còn cơ hội chạy
+    }
+
+    if (r.pathQueue.length) {
+      if (r.targetNode && r.x === r.targetNode[0] && r.y === r.targetNode[1]) {
+        r.pathQueue = [];
+        this.planner.clearReservation(r.name, t, [r.x, r.y]);
+      } else {
+        const cmd = r.pathQueue[0];
+        const [fdx, fdy] = DIR[r.heading];
+        const nx = r.x + fdx, ny = r.y + fdy;
+        if (cmd === "F" && this.hasObstacle(nx, ny)) {
+          // Vật cản chắn ngay ô kế tiếp: hủy lộ trình, để máy trạng thái chạy lại A*
+          r.pathQueue = [];
+          this.planner.clearReservation(r.name, t, [r.x, r.y]);
+          this.replans++;
+          this.log("t=" + this.tick + "  " + r.name + " gặp vật cản tại (" + nx + ", " + ny + ") → tìm đường mới");
+        } else {
+          r.pathQueue.shift();
+          if (cmd === "WAIT") {
+            r.waiting = true;
+            for (let k = 0; k < 3; k++) {
+              this.planner.reservations.set(keyFor(r.x, r.y, t + k), r.name);
+            }
+          } else {
+            this.execute(r, cmd, t);
+          }
+          return;
+        }
+      }
+    }
+
+    if (r.state === "IDLE") {
+      const [pickup, logicalId] = new PSOAllocator(
+        [r.x, r.y, r.heading], this.robots, this.planner, r.name
+      ).run();
+      r.targetNode = pickup;
+      r.logicalId = logicalId;
+      r.currentPickup = pickup;
+      if (r.x === pickup[0] && r.y === pickup[1]) {
+        this.beginPick(r, pickup);
+      } else if (this.plan(r, pickup)) {
+        r.state = "TO_PICKUP";
+      } else {
+        this.hold(r, t);
+      }
+
+    } else if (r.state === "TO_PICKUP") {
+      if (r.x === r.targetNode[0] && r.y === r.targetNode[1]) {
+        this.beginPick(r, r.targetNode);
+      } else if (!this.plan(r, r.targetNode)) {
+        if (!this.tryEscape(r, t)) this.hold(r, t);
+      }
+
+    } else if (r.state === "PICKING") {
+      const node = this.resolveDelivery(r.logicalId, r);
+      r.targetNode = node;
+      r.carrying = true;
+      r.state = "TO_DROP";
+      if (!this.plan(r, node)) this.hold(r, t);
+
+    } else if (r.state === "TO_DROP") {
+      if (r.x === r.targetNode[0] && r.y === r.targetNode[1]) {
+        r.state = "DROPPING";
+        r.waitTimer = DROP_TICKS;
+      } else if (!this.plan(r, r.targetNode)) {
+        if (!this.tryEscape(r, t)) this.hold(r, t);
+      }
+
+    } else if (r.state === "DROPPING") {
+      r.delivered++;
+      this.totalDelivered++;
+      this.log("t=" + this.tick + "  " + r.name + " giao đơn " +
+        String(r.logicalId).padStart(2, "0") + " tại (" + r.targetNode[0] + ", " + r.targetNode[1] + ")");
+      r.state = "IDLE";
+      r.targetNode = null;
+      r.logicalId = null;
+      r.currentPickup = null;
+      r.carrying = false;
+      this.planner.clearReservation(r.name, t, [r.x, r.y]);
+    }
+  }
+
+  beginPick(r, pickup) {
+    r.state = "PICKING";
+    r.waitTimer = PICK_TICKS;
+    this.log("t=" + this.tick + "  " + r.name + " nhận hàng tại (" + pickup[0] + ", " + pickup[1] + ")");
+  }
+
+  plan(r, goal) {
+    this.planner.clearReservation(r.name, this.tick, [r.x, r.y]);
+    const avoid = r.avoid && r.avoid.until > this.tick
+      && !(goal[0] === r.avoid.x && goal[1] === r.avoid.y) ? r.avoid : null;
+    this.planner.avoid = avoid;
+    let [path, states] = this.planner.findPathSpaceTime(
+      [r.x, r.y, r.heading], goal, this.tick, r.name
+    );
+    if (path === null && avoid) {
+      this.planner.avoid = null;   // đường vòng bí thì chấp nhận chờ như cũ
+      [path, states] = this.planner.findPathSpaceTime(
+        [r.x, r.y, r.heading], goal, this.tick, r.name
+      );
+    }
+    this.planner.avoid = null;
+    if (path === null) {
+      for (let k = 0; k < 2; k++) {
+        this.planner.reservations.set(keyFor(r.x, r.y, this.tick + k), r.name);
+      }
+      r.planFails = (r.planFails || 0) + 1;
+      return false;
+    }
+    r.planFails = 0;
+    r.avoid = null;
+    r.pathQueue = path;
+    this.planner.reservePath(r.name, states, [r.x, r.y, r.heading, this.tick]);
+    return true;
+  }
+
+  hold(r, t) {
+    // Lùi dần nhịp thử lại khi không tìm được đường, tránh quét A* lại mỗi nhịp
+    const wait = Math.max(1, Math.min(6, r.planFails || 1));
+    r.pathQueue = new Array(wait).fill("WAIT");
+    for (let k = 0; k < wait + 2; k++) {
+      this.planner.reservations.set(keyFor(r.x, r.y, t + k), r.name);
+    }
+  }
+
+  resolveDelivery(logicalId, robot) {
+    const candidates = CONFIG_DELIVERY_LOCATIONS[logicalId] || DELIVERY_NODES;
+    const occupied = new Set();
+    for (const other of this.robots) {
+      if (other === robot) continue;
+      occupied.add(other.x + "," + other.y);
+      if (other.targetNode) occupied.add(other.targetNode[0] + "," + other.targetNode[1]);
+    }
+    let available = candidates.filter(
+      (p) => !occupied.has(p[0] + "," + p[1]) && !this.hasObstacle(p[0], p[1])
+    );
+    if (!available.length) available = candidates;
+    let best = available[0];
+    let bestD = Infinity;
+    for (const p of available) {
+      const d = this.planner.heuristic(robot.x, robot.y, p[0], p[1]);
+      if (d < bestD) { bestD = d; best = p; }
+    }
+    return best;
+  }
+
+  tryEscape(r, t) {
+    if (r.stuck < 10) return false;
+    if (r.targetNode && Math.abs(r.x - r.targetNode[0]) + Math.abs(r.y - r.targetNode[1]) <= 2) return false;
+
+    const moves = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+    for (let i = moves.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [moves[i], moves[j]] = [moves[j], moves[i]];
+    }
+    for (const [dx, dy] of moves) {
+      const nx = r.x + dx, ny = r.y + dy;
+      if (!this.traffic.isValidMove(r.x, r.y, nx, ny)) continue;
+      if (this.hasObstacle(nx, ny)) continue;
+      if (this.robots.some((o) => o !== r && o.x === nx && o.y === ny)) continue;
+      if (!this.planner.isFree(nx, ny, t + 1, r.name)) continue;
+
+      let want = null;
+      if (dx === 0 && dy === 1) want = "N";
+      else if (dx === 1 && dy === 0) want = "E";
+      else if (dx === 0 && dy === -1) want = "S";
+      else if (dx === -1 && dy === 0) want = "W";
+
+      const turns = this.turnCommands(r.heading, want);
+      r.pathQueue = turns.concat("F");
+      this.planner.clearReservation(r.name, t, [r.x, r.y]);
+      let tt = t;
+      for (let i = 0; i < turns.length; i++) {
+        this.planner.reservations.set(keyFor(r.x, r.y, tt), r.name);
+        tt++;
+      }
+      this.planner.reservations.set(keyFor(nx, ny, tt), r.name);
+      r.stuck = 0;
+      return true;
+    }
+    return false;
+  }
+
+  turnCommands(cur, want) {
+    if (cur === want) return [];
+    if (LEFT[cur] === want) return ["L"];
+    if (RIGHT[cur] === want) return ["R"];
+    return ["L", "L"];
+  }
+
+  execute(r, cmd, t) {
+    if (cmd === "F") {
+      const [dx, dy] = DIR[r.heading];
+      const nx = r.x + dx, ny = r.y + dy;
+
+      if (!this.traffic.isValidMove(r.x, r.y, nx, ny)) {
+        r.pathQueue = [];
+        this.hold(r, t);
+        return;
+      }
+
+      if (this.hasObstacle(nx, ny)) {
+        r.pathQueue = [];
+        this.planner.clearReservation(r.name, t, [r.x, r.y]);
+        this.replans++;
+        this.log("t=" + this.tick + "  " + r.name + " gặp vật cản tại (" + nx + ", " + ny + ") → tìm đường mới");
+        this.hold(r, t);
+        return;
+      }
+
+      const blocker = this.robots.find((o) => o !== r && o.x === nx && o.y === ny);
+      if (blocker) {
+        this.planner.clearReservation(r.name, t, [r.x, r.y]);
+        for (let k = 0; k < 4; k++) {
+          this.planner.reservations.set(keyFor(r.x, r.y, t + k), r.name);
+        }
+        r.waiting = true;
+        if (blocker.waitTimer > 0) {
+          // xe trước đang nhận/giao hàng: chờ đúng nhịp rồi đi tiếp theo lộ trình cũ
+          r.pathQueue.unshift("F");
+          const waitFor = Math.max(2, Math.min(blocker.waitTimer + 2, 20));
+          for (let i = 0; i < waitFor; i++) r.pathQueue.unshift("WAIT");
+          return;
+        }
+        // Xe trước đang kẹt: bỏ lộ trình và đánh dấu ô đó là "né" để nhịp sau A* tìm đường vòng
+        r.pathQueue = [];
+        r.avoid = { x: nx, y: ny, until: t + 6 };
+        return;
+      }
+
+      r.x = nx; r.y = ny;
+      this.planner.reservations.set(keyFor(r.x, r.y, t), r.name);
+      this.planner.reservations.set(keyFor(r.x, r.y, t + 1), r.name);
+
+    } else if (cmd === "L" || cmd === "R") {
+      r.heading = cmd === "L" ? LEFT[r.heading] : RIGHT[r.heading];
+      this.planner.reservations.set(keyFor(r.x, r.y, t), r.name);
+      this.planner.reservations.set(keyFor(r.x, r.y, t + 1), r.name);
+    }
+  }
+
+  checkCollisions() {
+    const seen = new Map();
+    for (const r of this.robots) {
+      const k = r.x + "," + r.y;
+      seen.set(k, (seen.get(k) || 0) + 1);
+      if (this.hasObstacle(r.x, r.y)) this.obstacleHits++;
+    }
+    let extra = 0;
+    for (const c of seen.values()) if (c > 1) extra += c - 1;
+    this.collisions += extra;
+  }
+}
+
+/* ============================================================
+   TIỆN ÍCH MÀU
+   ============================================================ */
+function hexRgb(h) {
+  h = h.replace("#", "");
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+function mixColor(a, b, t) {
+  const A = hexRgb(a), B = hexRgb(b);
+  return "rgb(" + Math.round(A[0] + (B[0] - A[0]) * t) + "," +
+    Math.round(A[1] + (B[1] - A[1]) * t) + "," +
+    Math.round(A[2] + (B[2] - A[2]) * t) + ")";
+}
+
+/* ============================================================
+   VẼ BẢN ĐỒ
+   ============================================================ */
+const canvas = document.getElementById("map");
+const ctx = canvas.getContext("2d");
+const stage = document.getElementById("stage");
+const staticCanvas = document.createElement("canvas");
+const sctx = staticCanvas.getContext("2d");
+
+let dpr = window.devicePixelRatio || 1;
+let size = 620;
+let CELL = 54;
+let MARGIN = 43;
+
+function roundRect(c, x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+function center(x, y) {
+  return [MARGIN + x * CELL, MARGIN + (GRID_N - 1 - y) * CELL];
+}
+
+function paintArrow(c, x, y, dir, color) {
+  const k = Math.max(2.4, CELL * 0.085);
+  c.beginPath();
+  if (dir === "N") { c.moveTo(x, y - k); c.lineTo(x - k * 0.85, y + k * 0.7); c.lineTo(x + k * 0.85, y + k * 0.7); }
+  else if (dir === "S") { c.moveTo(x, y + k); c.lineTo(x - k * 0.85, y - k * 0.7); c.lineTo(x + k * 0.85, y - k * 0.7); }
+  else if (dir === "E") { c.moveTo(x + k, y); c.lineTo(x - k * 0.7, y - k * 0.85); c.lineTo(x - k * 0.7, y + k * 0.85); }
+  else { c.moveTo(x - k, y); c.lineTo(x + k * 0.7, y - k * 0.85); c.lineTo(x + k * 0.7, y + k * 0.85); }
+  c.closePath();
+  c.fillStyle = color;
+  c.fill();
+}
+
+function paintPickup(c, cx, cy, s) {
+  const t = s * 0.30;
+  roundRect(c, cx - t, cy - t, t * 2, t * 2, t * 0.30);
+  c.fillStyle = "#2b220e";
+  c.fill();
+  c.strokeStyle = "#f59e0b";
+  c.lineWidth = Math.max(1.3, s * 0.028);
+  c.stroke();
+
+  const b = s * 0.115;
+  c.fillStyle = "#fbbf24";
+  c.fillRect(cx - b, cy - b, b * 2, b * 2);
+  c.strokeStyle = "#b45309";
+  c.lineWidth = 1;
+  c.strokeRect(cx - b, cy - b, b * 2, b * 2);
+  c.beginPath();
+  c.moveTo(cx - b, cy); c.lineTo(cx + b, cy);
+  c.moveTo(cx, cy - b); c.lineTo(cx, cy + b);
+  c.stroke();
+}
+
+function paintDrop(c, cx, cy, s) {
+  const r = s * 0.185;
+  c.beginPath();
+  c.arc(cx, cy, r, 0, Math.PI * 2);
+  c.fillStyle = "#0c2921";
+  c.fill();
+  c.strokeStyle = "#34d399";
+  c.lineWidth = Math.max(1.2, s * 0.027);
+  c.stroke();
+
+  c.beginPath();
+  c.moveTo(cx - r * 0.45, cy - r * 0.18);
+  c.lineTo(cx, cy + r * 0.30);
+  c.lineTo(cx + r * 0.45, cy - r * 0.18);
+  c.strokeStyle = "#34d399";
+  c.lineWidth = Math.max(1.4, s * 0.030);
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  c.stroke();
+
+  c.beginPath();
+  c.moveTo(cx - r * 0.58, cy + r * 0.52);
+  c.lineTo(cx + r * 0.58, cy + r * 0.52);
+  c.stroke();
+}
+
+function paintRack(c, cx, cy, s) {
+  const w = s * 0.84;
+  roundRect(c, cx - w / 2, cy - w / 2, w, w, s * 0.09);
+  c.fillStyle = "#14253a";
+  c.fill();
+  c.strokeStyle = "#223a57";
+  c.lineWidth = 1;
+  c.stroke();
+
+  for (const i of [-1, 0, 1]) {
+    const y = cy + i * w * 0.27;
+    c.beginPath();
+    c.moveTo(cx - w * 0.35, y);
+    c.lineTo(cx + w * 0.35, y);
+    c.strokeStyle = "#1f3550";
+    c.lineWidth = Math.max(1.4, s * 0.035);
+    c.stroke();
+    c.fillStyle = "#2b4562";
+    for (const k of [-1, 1]) {
+      const x = cx + k * w * 0.22;
+      const q = Math.max(1.2, s * 0.028);
+      c.fillRect(x - q, y - q, q * 2, q * 2);
+    }
+  }
+}
+
+function paintAGV(c, cx, cy, angleDeg, color, carrying, waiting, label, r) {
+  if (waiting) {
+    c.save();
+    c.beginPath();
+    c.arc(cx, cy, r * 1.75, 0, Math.PI * 2);
+    c.setLineDash([3, 3]);
+    c.strokeStyle = "#fbbf24";
+    c.lineWidth = 2;
+    c.stroke();
+    c.restore();
+  }
+
+  c.save();
+  c.translate(cx, cy);
+  c.rotate(angleDeg * Math.PI / 180);
+
+  c.fillStyle = "#040a12";
+  roundRect(c, -1.1 * r, -0.75 * r + 2.5, 2.2 * r, 1.5 * r, 0.34 * r);
+  c.fill();
+
+  c.fillStyle = "#14263c";
+  c.strokeStyle = "#2b4a69";
+  c.lineWidth = 1;
+  for (const sy of [-1, 1]) {
+    roundRect(c, -0.9 * r, sy * 0.90 * r - 0.12 * r, 1.8 * r, 0.24 * r, 0.10 * r);
+    c.fill();
+    c.stroke();
+  }
+
+  c.fillStyle = color;
+  c.strokeStyle = mixColor(color, "#060c16", 0.62);
+  c.lineWidth = 1.6;
+  roundRect(c, -1.0 * r, -0.62 * r, 2.0 * r, 1.24 * r, 0.26 * r);
+  c.fill();
+  c.stroke();
+
+  c.fillStyle = mixColor(color, "#ffffff", 0.30);
+  roundRect(c, -0.72 * r, -0.38 * r, 1.44 * r, 0.76 * r, 0.18 * r);
+  c.fill();
+
+  c.fillStyle = "#0a1626";
+  c.strokeStyle = "#050c16";
+  c.lineWidth = 1;
+  roundRect(c, 0.86 * r, -0.46 * r, 0.16 * r, 0.92 * r, 0.06 * r);
+  c.fill();
+  c.stroke();
+
+  c.beginPath();
+  c.arc(-0.46 * r, 0, 0.16 * r, 0, Math.PI * 2);
+  c.fillStyle = "#fde68a";
+  c.fill();
+  c.strokeStyle = "#b45309";
+  c.lineWidth = 1;
+  c.stroke();
+
+  c.fillStyle = "#e0f7ff";
+  for (const sy of [-1, 1]) {
+    c.beginPath();
+    c.arc(0.80 * r, sy * 0.34 * r, 0.075 * r, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  if (carrying) {
+    c.fillStyle = "#f2c14e";
+    c.strokeStyle = "#8a5a12";
+    c.lineWidth = 1.2;
+    roundRect(c, -0.04 * r, -0.40 * r, 0.66 * r, 0.80 * r, 0.09 * r);
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(0.29 * r, -0.40 * r);
+    c.lineTo(0.29 * r, 0.40 * r);
+    c.lineWidth = 1;
+    c.stroke();
+  }
+  c.restore();
+
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.font = "600 " + Math.max(8, Math.round(r * 0.62)) + "px 'Segoe UI', system-ui, sans-serif";
+  c.fillStyle = "#7f96b3";
+  c.fillText(label, cx, cy + r * 1.62 + 4);
+}
+
+function paintObstacle(c, cx, cy, s, bornMs, nowMs) {
+  const age = Math.min(1, (nowMs - bornMs) / 260);
+  const grow = 0.55 + 0.45 * age;
+  const w = s * 0.72 * grow;
+  const pulse = (Math.sin(nowMs / 240) + 1) / 2;
+
+  c.save();
+  c.translate(cx, cy);
+
+  c.beginPath();
+  c.arc(0, 0, s * (0.40 + 0.09 * pulse), 0, Math.PI * 2);
+  c.strokeStyle = "rgba(248,113,113," + (0.16 + 0.24 * (1 - pulse)).toFixed(3) + ")";
+  c.lineWidth = 2;
+  c.stroke();
+
+  c.fillStyle = "rgba(2,6,12,.45)";
+  roundRect(c, -w / 2 + 1.5, -w / 2 + 3, w, w, s * 0.12);
+  c.fill();
+
+  c.save();
+  roundRect(c, -w / 2, -w / 2, w, w, s * 0.12);
+  c.clip();
+  c.fillStyle = "#3a1214";
+  c.fillRect(-w / 2, -w / 2, w, w);
+  c.strokeStyle = "rgba(249,115,22,.55)";
+  c.lineWidth = Math.max(2.5, s * 0.075);
+  for (let i = -2; i <= 2; i++) {
+    const x0 = -w / 2 + i * w * 0.5;
+    c.beginPath();
+    c.moveTo(x0, -w / 2);
+    c.lineTo(x0 + w, w / 2);
+    c.stroke();
+  }
+  c.restore();
+
+  roundRect(c, -w / 2, -w / 2, w, w, s * 0.12);
+  c.strokeStyle = "#f97316";
+  c.lineWidth = Math.max(1.4, s * 0.032);
+  c.stroke();
+
+  const tri = s * 0.20 * grow;
+  c.beginPath();
+  c.moveTo(0, -tri * 0.86);
+  c.lineTo(tri * 0.92, tri * 0.66);
+  c.lineTo(-tri * 0.92, tri * 0.66);
+  c.closePath();
+  c.fillStyle = "#fbbf24";
+  c.fill();
+  c.beginPath();
+  c.moveTo(0, -tri * 0.30);
+  c.lineTo(0, tri * 0.18);
+  c.moveTo(0, tri * 0.36);
+  c.lineTo(0, tri * 0.45);
+  c.strokeStyle = "#3b1d04";
+  c.lineWidth = Math.max(1.2, s * 0.028);
+  c.lineCap = "round";
+  c.stroke();
+
+  c.restore();
+}
+
+function buildStatic() {
+  staticCanvas.width = Math.round(size * dpr);
+  staticCanvas.height = Math.round(size * dpr);
+  sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  sctx.clearRect(0, 0, size, size);
+
+  sctx.fillStyle = "#0a1626";
+  sctx.fillRect(0, 0, size, size);
+
+  const far = MARGIN + (GRID_N - 1) * CELL;
+  const band = CELL * 0.33;
+
+  sctx.fillStyle = "#101f33";
+  for (let x = 0; x < GRID_N; x++) {
+    if (SKIP_COLS.has(x)) continue;
+    const p = MARGIN + x * CELL;
+    sctx.fillRect(p - band, MARGIN - band, band * 2, (far - MARGIN) + band * 2);
+  }
+  for (let y = 0; y < GRID_N; y++) {
+    if (SKIP_ROWS.has(y)) continue;
+    const p = MARGIN + (GRID_N - 1 - y) * CELL;
+    sctx.fillRect(MARGIN - band, p - band, (far - MARGIN) + band * 2, band * 2);
+  }
+
+  sctx.strokeStyle = "#16283e";
+  sctx.lineWidth = 1;
+  sctx.setLineDash([2, Math.max(5, CELL * 0.14)]);
+  for (let x = 0; x < GRID_N; x++) {
+    if (SKIP_COLS.has(x)) continue;
+    const p = MARGIN + x * CELL;
+    sctx.beginPath(); sctx.moveTo(p, MARGIN); sctx.lineTo(p, far); sctx.stroke();
+  }
+  for (let y = 0; y < GRID_N; y++) {
+    if (SKIP_ROWS.has(y)) continue;
+    const p = MARGIN + (GRID_N - 1 - y) * CELL;
+    sctx.beginPath(); sctx.moveTo(MARGIN, p); sctx.lineTo(far, p); sctx.stroke();
+  }
+  sctx.setLineDash([]);
+
+  sctx.fillStyle = "#233a55";
+  for (let x = 0; x < GRID_N; x++) {
+    for (let y = 0; y < GRID_N; y++) {
+      const [cx, cy] = center(x, y);
+      sctx.beginPath();
+      sctx.arc(cx, cy, Math.max(1.2, CELL * 0.026), 0, Math.PI * 2);
+      sctx.fill();
+    }
+  }
+
+  for (const rx of SKIP_COLS) {
+    for (const ry of SKIP_ROWS) {
+      const [cx, cy] = center(rx, ry);
+      paintRack(sctx, cx, cy, CELL);
+    }
+  }
+
+  const off = Math.max(10, CELL * 0.30);
+  for (let x = 0; x < GRID_N; x++) {
+    if (SKIP_COLS.has(x)) continue;
+    const p = MARGIN + x * CELL;
+    const dir = new Set([1, 4, 7, 10]).has(x) ? "N" : "S";
+    paintArrow(sctx, p, MARGIN - off, dir, "#3d6087");
+    paintArrow(sctx, p, far + off, dir, "#3d6087");
+  }
+  for (let y = 0; y < GRID_N; y++) {
+    if (SKIP_ROWS.has(y)) continue;
+    const p = MARGIN + (GRID_N - 1 - y) * CELL;
+    const dir = new Set([0, 3, 6, 9]).has(y) ? "E" : "W";
+    paintArrow(sctx, MARGIN - off, p, dir, "#3d6087");
+    paintArrow(sctx, far + off, p, dir, "#3d6087");
+  }
+
+  const seen = new Set();
+  for (const [hx, hy] of DELIVERY_NODES) {
+    const k = hx + "," + hy;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const [cx, cy] = center(hx, hy);
+    paintDrop(sctx, cx, cy, CELL);
+  }
+
+  for (const [px, py] of PICKUP_NODES) {
+    const [cx, cy] = center(px, py);
+    paintPickup(sctx, cx, cy, CELL);
+  }
+}
+
+/* ============================================================
+   TRẠNG THÁI ỨNG DỤNG
+   ============================================================ */
+let fleet = new Fleet(DEFAULT_AGVS);
+let running = true;
+let tickMs = 110;
+let showPaths = true;
+let manualMode = false;
+let hintTimer = 0;
+const HINT_AUTO = "Vật cản xuất hiện ngẫu nhiên trên lộ trình; mỗi xe tự tìm đường ngắn nhất vòng qua.";
+const HINT_MANUAL = "Nhấp vào ô trống trên sơ đồ để đặt hoặc gỡ vật cản. Xe sẽ tìm lại đường ngay.";
+let fps = 60;
+let acc = 0;
+let lastTime = performance.now();
+let lastStats = 0;
+let pathsTick = -1;
+let pathItems = [];
+
+/* ---------- DOM ---------- */
+const btnRun = document.getElementById("btnRun");
+const btnReset = document.getElementById("btnReset");
+const btnApply = document.getElementById("btnApply");
+const countInput = document.getElementById("count");
+const speed = document.getElementById("speed");
+const speedVal = document.getElementById("speedVal");
+const pathsBox = document.getElementById("paths");
+const modeAutoBtn = document.getElementById("modeAuto");
+const modeManualBtn = document.getElementById("modeManual");
+const btnClearObs = document.getElementById("btnClearObs");
+const obsHint = document.getElementById("obsHint");
+const live = document.getElementById("live");
+const liveText = document.getElementById("liveText");
+const kTick = document.getElementById("kTick");
+const kDeliver = document.getElementById("kDeliver");
+const kFps = document.getElementById("kFps");
+const kCollision = document.getElementById("kCollision");
+const kWait = document.getElementById("kWait");
+const kTput = document.getElementById("kTput");
+const fleetEl = document.getElementById("fleet");
+const logEl = document.getElementById("log");
+
+const chips = [];
+for (let i = 0; i < MAX_AGVS; i++) {
+  const chip = document.createElement("div");
+  chip.className = "chip";
+  chip.style.setProperty("--c", PALETTE[i % PALETTE.length]);
+  chip.innerHTML = '<span class="dot"></span>' + String(i + 1).padStart(2, "0");
+  fleetEl.appendChild(chip);
+  chips.push(chip);
+}
+
+const logRows = [];
+for (let i = 0; i < 5; i++) {
+  const row = document.createElement("div");
+  row.className = "logrow";
+  logEl.appendChild(row);
+  logRows.push(row);
+}
+
+/* ---------- thay đổi kích thước ---------- */
+function resize() {
+  const rect = stage.getBoundingClientRect();
+  const avail = Math.max(240, Math.min(rect.width, rect.height));
+  size = Math.floor(avail);
+  dpr = window.devicePixelRatio || 1;
+
+  canvas.style.width = size + "px";
+  canvas.style.height = size + "px";
+  canvas.width = Math.round(size * dpr);
+  canvas.height = Math.round(size * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  CELL = size / ((GRID_N - 1) + 1.6);
+  MARGIN = CELL * 0.8;
+
+  buildStatic();
+  pathsTick = -1;
+  render();
+}
+window.addEventListener("resize", resize);
+if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+
+/* ---------- render ---------- */
+function pathPoints(r) {
+  let x = r.x, y = r.y, h = r.heading;
+  const pts = [center(x, y)];
+  for (const cmd of r.pathQueue) {
+    if (cmd === "F") {
+      const [dx, dy] = DIR[h];
+      x += dx; y += dy;
+      pts.push(center(x, y));
+    } else if (cmd === "L") h = LEFT[h];
+    else if (cmd === "R") h = RIGHT[h];
+  }
+  return pts;
+}
+
+function rebuildPaths() {
+  pathItems = [];
+  if (!showPaths) return;
+  for (const r of fleet.robots) {
+    if (!r.pathQueue.length) continue;
+    const pts = pathPoints(r);
+    if (pts.length > 1) pathItems.push({ pts, color: mixColor(r.color, "#e2ecf8", 0.20) });
+  }
+}
+
+function render() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, size, size);
+  ctx.drawImage(staticCanvas, 0, 0, size, size);
+
+  if (showPaths) {
+    ctx.save();
+    ctx.setLineDash([Math.max(3, CELL * 0.075), Math.max(3, CELL * 0.09)]);
+    ctx.lineWidth = Math.max(1.2, CELL * 0.028);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const item of pathItems) {
+      ctx.beginPath();
+      ctx.moveTo(item.pts[0][0], item.pts[0][1]);
+      for (let i = 1; i < item.pts.length; i++) ctx.lineTo(item.pts[i][0], item.pts[i][1]);
+      ctx.strokeStyle = item.color;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  const nowMs = performance.now();
+  for (const [k, o] of fleet.obstacles) {
+    const [ox, oy] = k.split(",").map(Number);
+    const [cx, cy] = center(ox, oy);
+    paintObstacle(ctx, cx, cy, CELL, o.born, nowMs);
+  }
+
+  for (const r of fleet.robots) {
+    const [cx, cy] = center(r.animX, r.animY);
+    paintAGV(ctx, cx, cy, r.angle, r.color, r.carrying, r.waiting,
+      String(r.idx + 1).padStart(2, "0"), CELL * 0.28);
+  }
+}
+
+/* ---------- vòng lặp ---------- */
+function animate(dt) {
+  const cellsPerSec = 1000 / tickMs;
+  const turnPerSec = 720;
+  for (const r of fleet.robots) {
+    const dx = r.x - r.animX;
+    const dy = r.y - r.animY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 1e-6) {
+      const step = Math.min(dist, cellsPerSec * dt);
+      r.animX += (dx / dist) * step;
+      r.animY += (dy / dist) * step;
+    }
+    const target = SCREEN_ANGLE[r.heading];
+    const diff = ((target - r.angle + 540) % 360) - 180;
+    const limit = turnPerSec * dt;
+    r.angle += Math.max(-limit, Math.min(limit, diff));
+  }
+}
+
+function loop(now) {
+  const dt = Math.min(0.1, (now - lastTime) / 1000);
+  lastTime = now;
+  if (dt > 0) fps = 0.9 * fps + 0.1 * (1 / Math.max(dt, 1e-3));
+
+  if (running) {
+    acc += dt * 1000;
+    let steps = 0;
+    while (acc >= tickMs && steps < 4) {
+      acc -= tickMs;
+      fleet.tickUpdate();
+      steps++;
+    }
+    animate(dt);
+  }
+
+  if (pathsTick !== fleet.tick) {
+    rebuildPaths();
+    pathsTick = fleet.tick;
+  }
+  render();
+
+  if (now - lastStats >= 150) {
+    updateStats();
+    lastStats = now;
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ---------- số liệu ---------- */
+function updateStats() {
+  const robots = fleet.robots;
+  const waiting = robots.filter((r) => r.pathQueue.length && r.pathQueue[0] === "WAIT").length;
+
+  kTick.textContent = fleet.tick;
+  kDeliver.textContent = fleet.totalDelivered;
+  kFps.textContent = Math.round(fps);
+  kCollision.textContent = fleet.collisions;
+  kCollision.className = "v " + (fleet.collisions === 0 ? "ok" : "bad");
+  let stat = "Nhường đường: " + waiting + " · Vật cản: " + fleet.obstacles.size +
+    " · Lần né: " + fleet.replans;
+  if (fleet.obstacleHits > 0) stat += " · Chạm VC: " + fleet.obstacleHits;
+  kWait.textContent = stat;
+
+  const minutes = Math.max(1e-9, fleet.tick * tickMs / 60000);
+  kTput.textContent = "Công suất: " + (fleet.totalDelivered / minutes).toFixed(1) + " đơn/phút";
+
+  for (let i = 0; i < chips.length; i++) {
+    const chip = chips[i];
+    if (i < robots.length) {
+      chip.classList.remove("hidden");
+      const r = robots[i];
+      chip.classList.toggle("waiting", r.waiting);
+      chip.classList.toggle("carrying", r.carrying && !r.waiting);
+    } else {
+      chip.classList.add("hidden");
+    }
+  }
+
+  for (let i = 0; i < logRows.length; i++) {
+    const text = fleet.events[i] || "";
+    logRows[i].textContent = text;
+    logRows[i].classList.toggle("latest", i === 0 && !!text);
+  }
+}
+
+/* ---------- điều khiển ---------- */
+function toggleRun() {
+  running = !running;
+  if (running) {
+    btnRun.textContent = "TẠM DỪNG";
+    btnRun.classList.remove("resume");
+    live.classList.remove("paused");
+    liveText.textContent = "TRỰC TIẾP";
+    lastTime = performance.now();
+    acc = 0;
+  } else {
+    btnRun.textContent = "TIẾP TỤC";
+    btnRun.classList.add("resume");
+    live.classList.add("paused");
+    liveText.textContent = "TẠM DỪNG";
+  }
+}
+
+function resetFleet() {
+  let n = parseInt(countInput.value, 10);
+  if (!Number.isFinite(n)) n = DEFAULT_AGVS;
+  n = Math.max(1, Math.min(MAX_AGVS, n));
+  countInput.value = n;
+  fleet = new Fleet(n);
+  setMode(manualMode);
+  acc = 0;
+  pathsTick = -1;
+  rebuildPaths();
+  updateStats();
+  render();
+}
+
+function setTickMs(ms) {
+  tickMs = Math.max(40, Math.min(240, ms));
+  const frac = 1 - (tickMs - 40) / 200;
+  speed.style.setProperty("--p", (frac * 100).toFixed(0) + "%");
+  speedVal.textContent = tickMs + " ms/nhịp";
+}
+
+btnRun.addEventListener("click", toggleRun);
+btnReset.addEventListener("click", resetFleet);
+btnApply.addEventListener("click", resetFleet);
+countInput.addEventListener("keydown", (e) => { if (e.key === "Enter") resetFleet(); });
+speed.addEventListener("input", () => {
+  setTickMs(Math.round(240 - (Number(speed.value) / 100) * 200));
+});
+pathsBox.addEventListener("change", () => {
+  showPaths = pathsBox.checked;
+  if (!showPaths) pathItems = [];
+  pathsTick = -1;
+});
+
+function refreshPaths() {
+  pathsTick = -1;
+  rebuildPaths();
+  updateStats();
+  render();
+}
+
+function flashHint(msg) {
+  obsHint.textContent = msg;
+  obsHint.classList.add("err");
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => {
+    obsHint.classList.remove("err");
+    obsHint.textContent = manualMode ? HINT_MANUAL : HINT_AUTO;
+  }, 2400);
+}
+
+function setMode(manual) {
+  manualMode = manual;
+  fleet.autoMode = !manual;
+  modeAutoBtn.classList.toggle("active", !manual);
+  modeManualBtn.classList.toggle("active", manual);
+  stage.classList.toggle("manual", manual);
+  obsHint.classList.remove("err");
+  obsHint.textContent = manual ? HINT_MANUAL : HINT_AUTO;
+}
+
+modeAutoBtn.addEventListener("click", () => setMode(false));
+modeManualBtn.addEventListener("click", () => setMode(true));
+btnClearObs.addEventListener("click", () => {
+  fleet.clearObstacles();
+  refreshPaths();
+});
+
+canvas.addEventListener("click", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const px = ((e.clientX - rect.left) / rect.width) * size;
+  const py = ((e.clientY - rect.top) / rect.height) * size;
+  const gx = Math.round((px - MARGIN) / CELL);
+  const gy = GRID_N - 1 - Math.round((py - MARGIN) / CELL);
+  if (gx < 0 || gx >= GRID_N || gy < 0 || gy >= GRID_N) return;
+  if (!manualMode) {
+    flashHint("Chuyển sang chế độ THỦ CÔNG để tự đặt vật cản.");
+    return;
+  }
+  const result = fleet.toggleObstacle(gx, gy);
+  if (result === "invalid") {
+    flashHint("Không thể đặt vật cản ở ô này (trạm, kệ hoặc đang có xe).");
+    return;
+  }
+  refreshPaths();
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space" && e.target.tagName !== "INPUT" && e.target.tagName !== "BUTTON") {
+    e.preventDefault();
+    toggleRun();
+  }
+});
+
+/* ---------- khởi động ---------- */
+setTickMs(Math.round(240 - (Number(speed.value) / 100) * 200));
+setMode(false);
+resize();
+updateStats();
+requestAnimationFrame((now) => {
+  lastTime = now;
+  lastStats = now;
+  requestAnimationFrame(loop);
+});
+</script>
+</body>
+</html>
